@@ -86,16 +86,37 @@ Kód si appka pamatuje v daném zařízení, takže se zadává jen poprvé.
 
 ---
 
+## Aktualizace: úkol pro více lidí + nový vzhled
+
+Nová verze umí přiřadit úkol více lidem najednou (třeba Alex a Agu) –
+stačí, když ho splní kdokoli z nich. Sekce **Den** je dashboard se čtyřmi
+okny (Alex, Agu, Maminka, Tom) a vzhled je v liquid glass stylu:
+světlý režim bílo-béžový, tmavý béžovo-šedý až antracit.
+
+Nasazení aktualizace, v tomto pořadí:
+
+1. **Nejdřív migrace databáze:** v Supabase otevři **SQL Editor → New query**,
+   vlož celý obsah [`supabase/migration-multi-assignee.sql`](supabase/migration-multi-assignee.sql)
+   a klikni **Run**. Stávající úkoly zůstanou, jen se jim doplní pole
+   `member_ids`. Migraci lze spustit i opakovaně.
+2. **Pak frontend:** nahraj na GitHub soubory z aktualizovaného ZIPu
+   (Add file → Upload files, přepíšou se) a počkej minutu na Pages.
+   Rodina si appku jen znovu otevře, data v Supabase se nemění.
+
 ## Jak to funguje
 
-- **Den** – týdenní proužek, úkoly a události vybraného dne, pruh splněných úkolů.
+- **Den** – týdenní proužek, události dne a čtyři okna s úkoly pro Alex,
+  Agu, Maminku a Toma, pruh splněných úkolů.
 - **Kalendář** – měsíční přehled, barevné tečky podle členů rodiny, po klepnutí
   na den jeho plán.
 - **Rodina** – přehled členů a kolik úkolů tento týden splnili, změna kódu.
-- Úkoly jdou přiřadit členu a opakovat: jednorázově, každý den, ve všední dny,
-  každý týden. Splnění se odškrtává pro konkrétní den.
-- Barvy: světlý režim meruňkovo-mandarinkový, tmavý režim zařízení přepne
-  appku do béžovo-hnědé.
+- Úkoly jdou přiřadit jednomu i více členům (stačí, když úkol splní kdokoli
+  z nich – odškrtnutí v okně jednoho ho splní všude) a opakovat:
+  jednorázově, každý den, ve všední dny, každý týden. Splnění se odškrtává
+  pro konkrétní den.
+- Vzhled: liquid glass (průsvitné skleněné plochy), světlý režim
+  bílo-béžový, tmavý režim zařízení přepne appku do béžovo-šedé
+  až antracitové.
 - Změny ostatních se načítají automaticky každých 15 sekund a při návratu do appky.
 
 ## Soubory
@@ -106,6 +127,7 @@ Kód si appka pamatuje v daném zařízení, takže se zadává jen poprvé.
 | `config.js` | adresa a anon klíč Supabase (krok 2) |
 | `manifest.webmanifest`, `icons/` | ikona a PWA nastavení pro plochu iPhonu |
 | `supabase/schema.sql` | databáze, zabezpečení a založení rodiny (krok 1) |
+| `supabase/migration-multi-assignee.sql` | migrace na úkoly pro více lidí (spustit před aktualizací appky) |
 
 ## Bezpečnost stručně
 
