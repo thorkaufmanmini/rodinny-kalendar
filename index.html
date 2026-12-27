@@ -166,6 +166,38 @@ label{display:block;font-size:13px;font-weight:700;color:var(--muted);margin:14p
 .toast{position:fixed;left:50%;transform:translateX(-50%) translateY(20px);bottom:104px;z-index:40;background:var(--text);color:var(--bg);padding:11px 18px;border-radius:999px;font-weight:650;font-size:14px;opacity:0;pointer-events:none;transition:.25s;max-width:92vw;text-align:center}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .hidden{display:none!important}
+
+/* přepínač Úkoly / Události (iOS segmented) */
+.segmented{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:16px;
+  background:var(--glass-soft);border:1px solid var(--line);margin:4px 0 12px;
+  backdrop-filter:blur(16px) saturate(160%);-webkit-backdrop-filter:blur(16px) saturate(160%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5)}
+.segmented button{padding:9px 6px;border-radius:12px;font-weight:750;font-size:15px;color:var(--muted);transition:.18s}
+.segmented button.sel{background:linear-gradient(145deg,var(--glass-strong),#fff8);color:var(--text);
+  border:1px solid var(--line);box-shadow:0 4px 14px rgba(105,82,58,.18),inset 0 1px 0 rgba(255,255,255,.8)}
+@media (prefers-color-scheme: dark){ .segmented button.sel{background:linear-gradient(145deg,rgba(255,255,255,.22),rgba(255,255,255,.08))} }
+/* odlišení úkol vs událost vs Google */
+.kind{flex:none;width:34px;height:34px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+  font-size:16px;font-weight:850;border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.6)}
+.kind.task{background:linear-gradient(145deg,#dff3e4,#bfe6cc);color:#1e7a43}
+.kind.event{background:linear-gradient(145deg,#fdeeda,#f6ddba);color:#9a5b1e}
+.kind.google{background:linear-gradient(145deg,#e3edfd,#c9dcfb);color:#1a56c4;font-family:Arial,sans-serif}
+@media (prefers-color-scheme: dark){
+  .kind.task{background:rgba(46,158,91,.28);color:#8fe3ae}
+  .kind.event{background:rgba(211,169,120,.3);color:#f0cd9a}
+  .kind.google{background:rgba(66,133,244,.32);color:#a9c7fb}
+}
+.tag{font-size:11px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;border-radius:999px;padding:2px 8px;white-space:nowrap;vertical-align:1px}
+.tag.task{background:rgba(46,158,91,.16);color:#1e7a43}
+.tag.event{background:rgba(214,150,70,.2);color:#9a5b1e}
+.tag.google{background:rgba(66,133,244,.18);color:#1a56c4}
+@media (prefers-color-scheme: dark){
+  .tag.task{color:#8fe3ae}.tag.event{color:#f0cd9a}.tag.google{color:#a9c7fb}
+}
+.row.google .title{color:var(--text)}
+.extlink{flex:none;color:var(--muted);font-size:17px;padding:6px;text-decoration:none}
+.winsep{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:12px 0 2px}
+.winsep:first-of-type{margin-top:6px}
 .note{font-size:13px;color:var(--muted);line-height:1.5}
 @media(min-width:640px){ .members{grid-template-columns:repeat(4,1fr)} h1{font-size:32px} }
 </style>
@@ -192,7 +224,7 @@ label{display:block;font-size:13px;font-weight:700;color:var(--muted);margin:14p
     </section>
 
     <section class="card">
-      <h2>Události</h2>
+      <h2>📅 Google kalendář</h2>
       <div id="eventList"></div>
     </section>
 
@@ -215,6 +247,10 @@ label{display:block;font-size:13px;font-weight:700;color:var(--muted);margin:14p
     </section>
     <section class="card">
       <h2 id="calDayTitle"></h2>
+      <div class="segmented" role="tablist" aria-label="Úkoly nebo události">
+        <button id="segChores" role="tab">☑ Úkoly</button>
+        <button id="segEvents" role="tab">🗓 Události</button>
+      </div>
       <div id="calDayList"></div>
       <div class="actions">
         <button class="btn" id="addChoreBtn2">+ Úkol</button>
@@ -287,6 +323,14 @@ let state = { events:[], chores:[], completions:{} }; // completions: {"choreId|
 let selected = startOfDay(new Date());
 let calCursor = new Date(selected.getFullYear(), selected.getMonth(), 1);
 let familyCode = localStorage.getItem(LS_CODE) || "";
+/* Google kalendář (přes Supabase Edge Function google-calendar) */
+let googleEvents = [];            // [{id,title,date,time,end_time,all_day,note,location,html_link,source:"google"}]
+let googleStatus = SUPABASE_ON ? "idle" : "demo"; // idle|loading|ok|off|error|demo
+let googleError = "";
+let googleRange = null;           // {from,to} ISO, pro jaký rozsah máme data
+let googleFetchedAt = 0;
+let calMode = localStorage.getItem("rk-cal-mode") || "chores"; // chores|events
+if (calMode !== "chores" && calMode !== "events") calMode = "chores";
 
 /* ---------- datum ---------- */
 function startOfDay(d){ const x=new Date(d); x.setHours(0,0,0,0); return x; }
@@ -314,12 +358,23 @@ function choreOnDay(chore, day){
 const REPEAT_LABEL = { once:"jednorázově", daily:"každý den", weekdays:"ve všední dny", weekly:"každý týden" };
 function choresFor(day){ return state.chores.filter(c=>choreOnDay(c,day)); }
 function eventsFor(day){ return state.events.filter(e=>e.date===iso(day)).sort((a,b)=>(a.time||"99").localeCompare(b.time||"99")); }
+function googleEventsFor(day){ return googleEvents.filter(e=>e.date===iso(day)).sort((a,b)=>(a.time||"99").localeCompare(b.time||"99")); }
+function allEventsFor(day){ return eventsFor(day).concat(googleEventsFor(day)); }
+// Co se ukáže v záložce Kalendář podle přepínače Úkoly / Události.
+function calDayItems(day, mode){
+  return mode === "events"
+    ? { chores:[], events:eventsFor(day), google:googleEventsFor(day) }
+    : { chores:choresFor(day), events:[], google:[] };
+}
 function isDone(chore, day){ return !!state.completions[chore.id+"|"+iso(day)]; }
-function dotsFor(day){
+function dotsFor(day, mode){
   const ids = new Set();
-  eventsFor(day).forEach(e=>ids.add(e.member_id));
-  choresFor(day).forEach(c=>choreMemberIds(c).forEach(id=>ids.add(id)));
-  return [...ids].slice(0,4).map(id=>'<span class="dot" style="background:'+memberById(id).color+'"></span>').join("");
+  if (!mode || mode === "events") eventsFor(day).forEach(e=>ids.add(e.member_id));
+  if (!mode || mode === "chores") choresFor(day).forEach(c=>choreMemberIds(c).forEach(id=>ids.add(id)));
+  let html = [...ids].slice(0,4).map(id=>'<span class="dot" style="background:'+memberById(id).color+'"></span>').join("");
+  if ((!mode || mode === "events") && googleEventsFor(day).length)
+    html += '<span class="dot" style="background:#4285f4" title="Google kalendář"></span>';
+  return html;
 }
 
 /* ---------- úložiště: demo (localStorage) ---------- */
@@ -371,6 +426,60 @@ async function refresh(silent){
   if (!SUPABASE_ON) return;
   try{ await loadRemote(); render(); }
   catch(e){ if(!silent) toast(e.message); }
+  // Google události obnovuj řidčeji (max jednou za 5 minut), ať nezatěžujeme API.
+  if (familyCode && Date.now() - googleFetchedAt > 5*60*1000) loadGoogleEvents();
+}
+
+/* ---------- Google kalendář přes Edge Function ---------- */
+// Klíč ke Google kalendáři nikdy není v prohlížeči – drží ho Supabase Edge
+// Function google-calendar v secrets. Sem chodí jen rodinný kód.
+async function googleCall(payload){
+  const res = await fetch(CFG.SUPABASE_URL.replace(/\/$/,"")+"/functions/v1/google-calendar", {
+    method:"POST",
+    headers:{ "apikey":CFG.SUPABASE_ANON_KEY, "Authorization":"Bearer "+CFG.SUPABASE_ANON_KEY,
+              "Content-Type":"application/json" },
+    body: JSON.stringify(Object.assign({ code: familyCode }, payload||{}))
+  });
+  const data = await res.json().catch(()=>null);
+  if (!res.ok){
+    const err = new Error((data && data.error) || ("Google kalendář: chyba "+res.status+"."));
+    err.status = res.status;
+    err.notConfigured = res.status === 404 || res.status === 501 || !!(data && data.not_configured);
+    throw err;
+  }
+  return data;
+}
+function googleWantedRange(){
+  const today = startOfDay(new Date());
+  const from = new Date(Math.min(addDays(today,-31), addDays(calCursor,-7)));
+  const to = new Date(Math.max(addDays(today,92), addDays(calCursor,42)));
+  return { from: iso(from), to: iso(to) };
+}
+async function loadGoogleEvents(force){
+  if (!SUPABASE_ON || !familyCode) return;
+  const want = googleWantedRange();
+  if (!force && googleStatus === "ok" && googleRange &&
+      googleRange.from <= want.from && googleRange.to >= want.to) return;
+  googleStatus = "loading"; render();
+  try{
+    const data = await googleCall({ action:"list",
+      timeMin: want.from+"T00:00:00+01:00", timeMax: want.to+"T23:59:59+01:00" });
+    googleEvents = (data.events || []).map(e=>Object.assign({source:"google"}, e));
+    googleRange = want; googleFetchedAt = Date.now();
+    googleStatus = "ok"; googleError = "";
+  }catch(e){
+    googleEvents = []; googleFetchedAt = Date.now();
+    if (e.notConfigured){ googleStatus = "off"; googleError = ""; }
+    else { googleStatus = "error"; googleError = e.message; }
+  }
+  render();
+}
+async function addGoogleEvent(e){
+  const data = await googleCall({ action:"create", title:e.title, date:e.date,
+    time:e.time||null, note:e.note||"", memberName: memberById(e.member_id).name });
+  googleFetchedAt = 0; // vynutit nové načtení, ať se událost hned ukáže
+  await loadGoogleEvents(true);
+  return data;
 }
 
 /* ---------- akce (demo i Supabase) ---------- */
@@ -408,9 +517,9 @@ function avatar(m){ return '<span class="avatar" style="background:'+m.color+'">
 function choreRow(c, day){
   const ids = choreMemberIds(c), done = isDone(c, day);
   const names = ids.map(id=>memberById(id).name).join(" + ");
-  return '<div class="row'+(done?" done":"")+'"><span class="avatars">'+
+  return '<div class="row'+(done?" done":"")+'"><span class="kind task" title="Úkol">☑</span><span class="avatars">'+
     ids.map(id=>avatar(memberById(id))).join("")+'</span>'+
-    '<div class="main"><div class="title">'+esc(c.title)+'</div>'+
+    '<div class="main"><div class="title">'+esc(c.title)+' <span class="tag task">úkol</span></div>'+
     '<div class="meta">'+esc(names)+' · '+REPEAT_LABEL[c.repeat]+
     (ids.length>1?' · stačí, když to udělá kdokoli z nich':'')+'</div></div>'+
     '<button class="check'+(done?" on":"")+'" data-toggle="'+c.id+'" aria-label="Splněno">'+(done?"✓":"")+'</button>'+
@@ -419,24 +528,49 @@ function choreRow(c, day){
 function dashboardChoreRow(c, day, ownerId){
   const ids = choreMemberIds(c), done = isDone(c, day);
   const others = ids.filter(id=>id!==ownerId).map(id=>memberById(id).name);
-  return '<div class="row'+(done?" done":"")+'">'+
-    '<div class="main"><div class="title">'+esc(c.title)+'</div>'+
+  return '<div class="row'+(done?" done":"")+'"><span class="kind task" title="Úkol">☑</span>'+
+    '<div class="main"><div class="title">'+esc(c.title)+' <span class="tag task">úkol</span></div>'+
     '<div class="meta">'+REPEAT_LABEL[c.repeat]+
     (others.length?' · <span class="shared">i pro: '+esc(others.join(", "))+'</span>':'')+'</div></div>'+
     '<button class="check'+(done?" on":"")+'" data-toggle="'+c.id+'" aria-label="Splněno">'+(done?"✓":"")+'</button>'+
     '<button class="del" data-del-chore="'+c.id+'" aria-label="Smazat úkol">×</button></div>';
 }
-function eventRow(e){
+function eventRow(e, compact){
   const m = memberById(e.member_id);
-  return '<div class="row">'+avatar(m)+
-    '<div class="main"><div class="title">'+esc(e.title)+'</div>'+
-    '<div class="meta">'+esc(m.name)+(e.time?" · "+esc(e.time.slice(0,5)):"")+(e.note?" · "+esc(e.note):"")+'</div></div>'+
+  return '<div class="row"><span class="kind event" title="Událost">🗓</span>'+(compact?"":avatar(m))+
+    '<div class="main"><div class="title">'+esc(e.title)+' <span class="tag event">událost</span></div>'+
+    '<div class="meta">'+esc(m.name)+(e.time?" · "+esc(String(e.time).slice(0,5)):"")+(e.note?" · "+esc(e.note):"")+'</div></div>'+
     '<button class="del" data-del-event="'+e.id+'" aria-label="Smazat událost">×</button></div>';
 }
+function googleEventRow(e){
+  const when = e.all_day ? "celý den"
+    : (e.time ? esc(String(e.time).slice(0,5)) + (e.end_time ? "–"+esc(String(e.end_time).slice(0,5)) : "") : "");
+  return '<div class="row google"><span class="kind google" title="Google kalendář">G</span>'+
+    '<div class="main"><div class="title">'+esc(e.title)+' <span class="tag google">Google</span></div>'+
+    '<div class="meta">'+when+(e.location?" · "+esc(e.location):"")+(e.note?" · "+esc(e.note):"")+'</div></div>'+
+    (e.html_link ? '<a class="extlink" href="'+esc(e.html_link)+'" target="_blank" rel="noopener" aria-label="Otevřít v Google kalendáři">↗</a>' : '')+
+    '</div>';
+}
+function googleCardHtml(day){
+  const ev = googleEventsFor(day);
+  if (ev.length) return ev.map(googleEventRow).join("");
+  if (googleStatus === "loading" || googleStatus === "idle")
+    return '<div class="empty">Načítám Google kalendář…</div>';
+  if (googleStatus === "off")
+    return '<div class="empty">Google kalendář ještě není napojený. Návod je v README, appka mezitím funguje dál.</div>';
+  if (googleStatus === "error")
+    return '<div class="empty">Google kalendář se nepodařilo načíst: '+esc(googleError)+'</div>';
+  return '<div class="empty">Žádné Google události tento den.</div>';
+}
 function dayListHtml(day){
-  const ch = choresFor(day), ev = eventsFor(day);
-  if (!ch.length && !ev.length) return '<div class="empty">Nic naplánovaného. Klidný den.</div>';
-  return ch.map(c=>choreRow(c,day)).join("") + ev.map(eventRow).join("");
+  const items = calDayItems(day, calMode);
+  if (calMode === "events"){
+    if (!items.events.length && !items.google.length)
+      return '<div class="empty">Žádné události tento den.</div>';
+    return items.events.map(e=>eventRow(e)).join("") + items.google.map(googleEventRow).join("");
+  }
+  if (!items.chores.length) return '<div class="empty">Žádné úkoly tento den.</div>';
+  return items.chores.map(c=>choreRow(c,day)).join("");
 }
 
 function render(){
@@ -462,20 +596,24 @@ function render(){
   $("dayProgressText").textContent = ch.length
     ? "Splněno "+doneCount+" z "+ch.length+" úkolů"
     : "Žádné úkoly na tento den.";
+  const dayEvents = eventsFor(selected);
   $("memberWindows").innerHTML = DASHBOARD_ORDER.map(id=>{
     const m = memberById(id);
     const mine = ch.filter(c=>choreMemberIds(c).includes(id));
     const mineDone = mine.filter(c=>isDone(c,selected)).length;
-    return '<section class="card memberwin"><div class="winhead">'+avatar(m)+
-      '<h2>Úkoly – '+esc(m.name)+'</h2>'+
-      '<span class="wincount">'+mineDone+'/'+mine.length+' splněno</span></div>'+
+    const myEvents = dayEvents.filter(e=>e.member_id===id);
+    let body = "";
+    if (myEvents.length)
+      body += '<div class="winsep">🗓 Události</div>' + myEvents.map(e=>eventRow(e,true)).join("");
+    body += '<div class="winsep">☑ Úkoly</div>' +
       (mine.length ? mine.map(c=>dashboardChoreRow(c,selected,id)).join("")
-                   : '<div class="empty">Dnes bez úkolů.</div>')+
-      '</section>';
+                   : '<div class="empty">Dnes bez úkolů.</div>');
+    return '<section class="card memberwin"><div class="winhead">'+avatar(m)+
+      '<h2>'+esc(m.name)+'</h2>'+
+      '<span class="wincount">'+mineDone+'/'+mine.length+' úkolů splněno</span></div>'+
+      body + '</section>';
   }).join("");
-  const ev = eventsFor(selected);
-  $("eventList").innerHTML = ev.length ? ev.map(eventRow).join("")
-    : '<div class="empty">Žádné události.</div>';
+  $("eventList").innerHTML = googleCardHtml(selected);
 
   // měsíční kalendář
   $("monthTitle").textContent = fmtMonth.format(calCursor);
@@ -486,10 +624,17 @@ function render(){
     const d = addDays(gridStart,i);
     cells += '<button class="cell'+(d.getMonth()!==calCursor.getMonth()?" other":"")+
       (iso(d)===iso(selected)?" sel":"")+(iso(d)===iso(today)?" today":"")+'" data-day="'+iso(d)+'">'+
-      '<span class="num">'+d.getDate()+'</span><span class="dots">'+dotsFor(d)+'</span></button>';
+      '<span class="num">'+d.getDate()+'</span><span class="dots">'+dotsFor(d, calMode)+'</span></button>';
   }
   $("calGrid").innerHTML = cells;
   $("calDayTitle").textContent = fmtDay.format(selected);
+  const segCh = $("segChores"), segEv = $("segEvents");
+  segCh.classList.toggle("sel", calMode==="chores");
+  segEv.classList.toggle("sel", calMode==="events");
+  segCh.setAttribute("aria-selected", calMode==="chores");
+  segEv.setAttribute("aria-selected", calMode==="events");
+  segCh.textContent = "☑ Úkoly ("+choresFor(selected).length+")";
+  segEv.textContent = "🗓 Události ("+allEventsFor(selected).length+")";
   $("calDayList").innerHTML = dayListHtml(selected);
 
   // rodina + statistiky za tento týden
@@ -503,9 +648,14 @@ function render(){
     return '<div class="member">'+avatar(m)+'<div class="name">'+esc(m.name)+'</div>'+
       '<div class="stat">tento týden '+done+'/'+total+' úkolů</div></div>';
   }).join("");
-  $("settingsNote").textContent = SUPABASE_ON
+  const googleNote = !SUPABASE_ON ? " Google kalendář se napojuje až v ostrém režimu (viz README)."
+    : googleStatus==="ok" ? " Google kalendář je napojený, události se zobrazují a jdou do něj i zapisovat."
+    : googleStatus==="off" ? " Google kalendář zatím není napojený (návod v README), appka funguje i bez něj."
+    : googleStatus==="error" ? " Google kalendář se nedaří načíst: "+googleError
+    : " Google kalendář se načítá…";
+  $("settingsNote").textContent = (SUPABASE_ON
     ? "Data se sdílejí přes Supabase a vidí je jen rodina s vaším kódem. Změny ostatních se načtou automaticky."
-    : "Demo režim: data jsou jen v tomto zařízení. Po vyplnění config.js (viz README) se budou sdílet mezi celou rodinou.";
+    : "Demo režim: data jsou jen v tomto zařízení. Po vyplnění config.js (viz README) se budou sdílet mezi celou rodinou.") + googleNote;
   $("changeCodeBtn").style.display = SUPABASE_ON ? "" : "none";
 }
 
@@ -595,17 +745,41 @@ function openEventForm(){
     '<input class="field" type="time" id="fTime"></div></div>'+
     '<label for="fNote">Poznámka (nepovinné)</label>'+
     '<input class="field" id="fNote" placeholder="např. vzít s sebou…" autocomplete="off">'+
+    '<label>Kam uložit</label>'+
+    '<div class="segmented" id="destSeg" style="margin-bottom:2px">'+
+    '<button type="button" id="destFamily" class="sel">🏠 Jen rodinný</button>'+
+    '<button type="button" id="destGoogle">📅 Google kalendář</button></div>'+
+    '<p class="note" id="destNote">'+(SUPABASE_ON
+      ? "Google: událost se zapíše do vašeho sdíleného Google kalendáře a ukáže se i tady. Bez času bude celodenní, s časem na hodinu."
+      : "V demo režimu se ukládá jen sem. Google kalendář se napojuje v ostrém režimu podle README.")+'</p>'+
     '<button class="btn" id="fSave">Přidat událost</button>'+
     '<button class="linkbtn" id="fCancel">Zrušit</button>');
   const getMember = wireChips();
+  let dest = "family";
+  const paintDest = ()=>{
+    $("destFamily").classList.toggle("sel", dest==="family");
+    $("destGoogle").classList.toggle("sel", dest==="google");
+  };
+  $("destFamily").onclick = ()=>{ dest="family"; paintDest(); };
+  $("destGoogle").onclick = ()=>{
+    if (!SUPABASE_ON){ toast("Google kalendář je dostupný až v ostrém režimu."); return; }
+    if (googleStatus === "off"){ toast("Google kalendář ještě není napojený, viz README."); return; }
+    dest="google"; paintDest();
+  };
   $("fCancel").onclick = closeSheet;
   $("fSave").onclick = async ()=>{
     const title = $("fTitle").value.trim();
     if (!title){ toast("Napiš, co se děje."); return; }
+    const ev = {title, member_id:getMember(), date:$("fDate").value||iso(selected),
+                time:$("fTime").value||null, note:$("fNote").value.trim()};
     try{
-      await addEvent({title, member_id:getMember(), date:$("fDate").value||iso(selected),
-                      time:$("fTime").value||null, note:$("fNote").value.trim()});
-      closeSheet(); toast("Událost přidána.");
+      if (dest === "google"){
+        await addGoogleEvent(ev);
+        closeSheet(); toast("Událost zapsána do Google kalendáře.");
+      } else {
+        await addEvent(ev);
+        closeSheet(); toast("Událost přidána.");
+      }
     }catch(e){ toast(e.message); }
   };
   setTimeout(()=>$("fTitle").focus(), 50);
@@ -625,6 +799,7 @@ function openCodeForm(onDone){
       await loadRemote();
       localStorage.setItem(LS_CODE, code);
       closeSheet(); render(); toast("Vítej doma. 🏠");
+      loadGoogleEvents(true);
       if (onDone) onDone();
     }catch(e){ familyCode=""; toast(e.message); }
   };
@@ -650,8 +825,15 @@ document.addEventListener("click", async e=>{
   const de = e.target.closest("[data-del-event]");
   if (de){ if(confirm("Smazat tuto událost?")){ try{ await deleteEvent(de.dataset.delEvent); toast("Událost smazána."); }catch(err){ toast(err.message); } } }
 });
-$("prevMonth").onclick = ()=>{ calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth()-1, 1); render(); };
-$("nextMonth").onclick = ()=>{ calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth()+1, 1); render(); };
+$("prevMonth").onclick = ()=>{ calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth()-1, 1); render(); loadGoogleEvents(); };
+$("nextMonth").onclick = ()=>{ calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth()+1, 1); render(); loadGoogleEvents(); };
+function setCalMode(mode){
+  calMode = mode;
+  try{ localStorage.setItem("rk-cal-mode", mode); }catch(e){}
+  render();
+}
+$("segChores").onclick = ()=>setCalMode("chores");
+$("segEvents").onclick = ()=>setCalMode("events");
 $("addChoreBtn").onclick = openChoreForm;
 $("addChoreBtn2").onclick = openChoreForm;
 $("addEventBtn").onclick = openEventForm;
@@ -667,14 +849,17 @@ $("resetDemoBtn").onclick = ()=>{
   if (SUPABASE_ON){
     render();
     if (familyCode){
-      try{ await loadRemote(); render(); }
+      try{ await loadRemote(); render(); loadGoogleEvents(true); }
       catch(e){ openCodeForm(); }
     } else openCodeForm();
     // změny ostatních: tiché obnovení každých 15 s a při návratu do appky
     setInterval(()=>{ if(!document.hidden && familyCode) refresh(true); }, 15000);
     document.addEventListener("visibilitychange", ()=>{ if(!document.hidden && familyCode) refresh(true); });
   } else {
-    loadLocal(); render();
+    loadLocal();
+    googleEvents = [{ id:"demo-google", source:"google", date:iso(new Date()), time:"18:30", end_time:"19:30",
+      all_day:false, title:"Ukázková událost z Google kalendáře", note:"", location:"", html_link:"" }];
+    render();
   }
 })();
 </script>

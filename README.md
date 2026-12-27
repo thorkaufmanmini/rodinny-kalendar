@@ -105,10 +105,14 @@ Nasazení aktualizace, v tomto pořadí:
 
 ## Jak to funguje
 
-- **Den** – týdenní proužek, události dne a čtyři okna s úkoly pro Alex,
-  Agu, Maminku a Toma, pruh splněných úkolů.
-- **Kalendář** – měsíční přehled, barevné tečky podle členů rodiny, po klepnutí
-  na den jeho plán.
+- **Den** – týdenní proužek, karta Google kalendáře a čtyři okna pro Alex,
+  Agu, Maminku a Toma; v každém okně jsou odděleně události a úkoly
+  daného člověka, k tomu pruh splněných úkolů.
+- **Kalendář** – měsíční přehled a přepínač **☑ Úkoly / 🗓 Události**;
+  tečky i seznam dne se řídí přepínačem (modrá tečka = Google událost).
+- **Google kalendář** – po napojení (sekce výše) se události ze sdíleného
+  Google kalendáře ukazují s modrým štítkem Google a nové události jdou
+  z appky zapisovat rovnou do něj.
 - **Rodina** – přehled členů a kolik úkolů tento týden splnili, změna kódu.
 - Úkoly jdou přiřadit jednomu i více členům (stačí, když úkol splní kdokoli
   z nich – odškrtnutí v okně jednoho ho splní všude) a opakovat:
@@ -128,6 +132,7 @@ Nasazení aktualizace, v tomto pořadí:
 | `manifest.webmanifest`, `icons/` | ikona a PWA nastavení pro plochu iPhonu |
 | `supabase/schema.sql` | databáze, zabezpečení a založení rodiny (krok 1) |
 | `supabase/migration-multi-assignee.sql` | migrace na úkoly pro více lidí (spustit před aktualizací appky) |
+| `supabase/functions/google-calendar/index.ts` | Edge Function, most do Google kalendáře (krok C výše) |
 
 ## Bezpečnost stručně
 
@@ -137,3 +142,111 @@ Nasazení aktualizace, v tomto pořadí:
   rodinný kód proti hashi v databázi.
 - Kód volte dost dlouhý; appka nemá omezení počtu pokusů, takže krátký
   číselný kód by šlo hádat. Věta o 3–4 slovech je ideální.
+
+---
+
+## Aktualizace: Google kalendář + přepínač Úkoly / Události
+
+Nová verze umí obousměrně napojit váš sdílený Google kalendář: události
+z něj se ukazují v rodinné appce (modrý štítek **Google**) a při přidání
+události si vybereš, jestli se uloží jen do rodinného kalendáře, nebo
+rovnou do Google kalendáře. V záložce **Kalendář** je přepínač
+**☑ Úkoly / 🗓 Události** jako v iOS a v záložce **Den** má každé okno
+člena oddělené sekce Události a Úkoly. Úkoly mají zelený štítek, rodinné
+události béžový, Google události modrý.
+
+Dokud Google napojení nenastavíš podle kroků níže, appka funguje dál
+jako dosud a v kartě Google kalendář napíše, že ještě není napojený.
+Žádná migrace databáze není potřeba.
+
+Jak to funguje technicky: Google klíč (service account) **nikdy není
+v kódu na GitHubu**. Drží ho Supabase Edge Function `google-calendar`
+v secrets a appka jí posílá jen rodinný kód, který funkce ověří stejně
+jako ostatní data. Bez správného kódu funkce nic nevrátí ani nezapíše.
+
+### Krok A: Google Cloud projekt a service account (jednorázově, asi 10 minut)
+
+1. Jdi na [console.cloud.google.com](https://console.cloud.google.com)
+   a přihlas se účtem, který má přístup k vašemu sdílenému kalendáři.
+2. Nahoře vytvoř **nový projekt**, název třeba `rodinny-kalendar`.
+3. V menu **APIs & Services → Library** najdi **Google Calendar API**
+   a klikni **Enable**.
+4. V menu **IAM & Admin → Service Accounts** klikni
+   **Create service account**, název třeba `rodinny-kalendar`,
+   další kroky přeskoč (žádné role nejsou potřeba) a vytvoř ho.
+5. U vytvořeného účtu si **zkopíruj jeho e-mail** – vypadá jako
+   `rodinny-kalendar@rodinny-kalendar-123456.iam.gserviceaccount.com`.
+   Budeš ho potřebovat v kroku B.
+6. Otevři účet → záložka **Keys → Add key → Create new key → JSON**.
+   Stáhne se soubor s klíčem. **Ten soubor nikam nenahrávej na GitHub
+   a nikomu ho neposílej** – v kroku C jeho obsah vložíš do Supabase.
+
+### Krok B: Nasdílet kalendář service accountu a zjistit ID kalendáře
+
+1. Jdi na [calendar.google.com](https://calendar.google.com) →
+   ozubené kolo → **Nastavení**.
+2. Vlevo vyber váš sdílený kalendář → **Sdílení s konkrétními lidmi**
+   → **Přidat lidi** → vlož e-mail service accountu z kroku A a nastav
+   oprávnění **Provádět změny v událostech**. Ulož.
+   (Bez tohohle kroku kalendář neuvidí; s oprávněním jen pro čtení
+   by nešlo zapisovat.)
+3. U téhož kalendáře otevři **Integrovat kalendář** a zkopíruj
+   **ID kalendáře** – vypadá jako `neco@group.calendar.google.com`,
+   případně jako e-mailová adresa. To je `GOOGLE_CALENDAR_ID`.
+
+### Krok C: Edge Function v Supabase
+
+1. V Supabase projektu otevři **Edge Functions → Deploy a new function**
+   (případně **Create function**), název přesně **`google-calendar`**.
+2. Smaž ukázkový kód a vlož celý obsah souboru
+   [`supabase/functions/google-calendar/index.ts`](supabase/functions/google-calendar/index.ts).
+3. **Vypni ověřování JWT** pro tuhle funkci (volba typu
+   „Verify JWT“ / „Enforce JWT verification“ musí být **vypnutá**) –
+   appka se prokazuje rodinným kódem, ne přihlášením uživatele.
+   Funkce si kód ověřuje sama.
+4. Klikni **Deploy**.
+5. V **Edge Functions → Secrets** (případně Project Settings →
+   Edge Functions) přidej dva secrety:
+   - `GOOGLE_SERVICE_ACCOUNT_JSON` – **celý obsah** staženého JSON
+     souboru z kroku A (včetně složených závorek, klidně na jeden řádek),
+   - `GOOGLE_CALENDAR_ID` – ID kalendáře z kroku B.
+   Po uložení secrety funkci případně znovu nasaď (Deploy), aby si je načetla.
+
+Alternativa přes příkazovou řádku (Supabase CLI), pokud ji používáš:
+
+```bash
+supabase functions deploy google-calendar --no-verify-jwt
+supabase secrets set GOOGLE_CALENDAR_ID="...@group.calendar.google.com"
+supabase secrets set GOOGLE_SERVICE_ACCOUNT_JSON="$(cat klic.json)"
+```
+
+### Krok D: Frontend a ověření
+
+1. Nahraj na GitHub soubory z aktualizovaného ZIPu
+   (Add file → Upload files, přepíšou se) a počkej minutu na Pages.
+   Frontend můžeš nahrát i před kroky A–C, appka mezitím jen napíše,
+   že Google kalendář není napojený.
+2. Otevři appku, zadej rodinný kód. V záložce **Den** by karta
+   **Google kalendář** měla ukázat dnešní události z Google kalendáře
+   s modrým štítkem. V záložce **Rodina** je v Nastavení stav napojení.
+3. Vyzkoušej zápis: **+ Událost** → vyplň → u „Kam uložit“ zvol
+   **Google kalendář** → Přidat. Událost se objeví v appce i
+   v Google kalendáři (bez času jako celodenní, s časem na hodinu).
+
+### Když to nefunguje
+
+- **„Google kalendář ještě není napojený“** – funkce `google-calendar`
+  není nasazená, má jiný název, nebo chybí secrety (krok C).
+- **Chyba 401 / špatný kód** – v appce zadej správný rodinný kód
+  (Rodina → Změnit rodinný kód).
+- **„Service account nemá ke kalendáři přístup“** – kalendář není
+  nasdílený na e-mail service accountu, nebo je sdílený jiný kalendář
+  než ten v `GOOGLE_CALENDAR_ID` (krok B).
+- **„smí kalendář jen číst“** – při sdílení změň oprávnění na
+  **Provádět změny v událostech**.
+- **„Google odmítl přihlášení service accountu“** – v secretu
+  `GOOGLE_SERVICE_ACCOUNT_JSON` není celý JSON, nebo je klíč smazaný
+  v Google Cloudu. Vytvoř nový klíč (krok A6) a secret přepiš.
+- Události z Google se obnovují při otevření appky a pak nejvýš
+  jednou za 5 minut, takže změna v Google kalendáři se v appce
+  může ukázat s malým zpožděním.
