@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rodinný kalendář</title>
+<meta name="description" content="Rodinný kalendář, denní plán a domácí úkoly pro Toma, Maminku, Agu a Alex.">
+<meta name="theme-color" content="#fff3e4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#241a12" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Kalendář">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+:root{
+  --bg:#fff6ea; --bg2:#ffeedd; --card:#fffdf9; --card2:#fff1de;
+  --text:#4a2c17; --muted:#9a7355; --line:#f3ddc4;
+  --accent:#f08a3c; --accent-dark:#d96f22; --accent-soft:#ffe3c7;
+  --shadow:0 8px 28px rgba(190,110,40,.14);
+  --tom:#e8734a; --maminka:#d94f7a; --agu:#8a63d2; --alex:#2f9e8f;
+  --danger:#c0392b; --ok:#2e9e5b;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#241a12; --bg2:#2d2015; --card:#33261a; --card2:#3d2d1f;
+    --text:#f3e4d2; --muted:#c4a583; --line:#4d3826;
+    --accent:#f59a52; --accent-dark:#ffb377; --accent-soft:#4a3220;
+    --shadow:0 8px 28px rgba(0,0,0,.35);
+  }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  background:linear-gradient(180deg,var(--bg2),var(--bg) 220px);
+  color:var(--text); min-height:100dvh;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+button{font:inherit;cursor:pointer;border:none;background:none;color:inherit}
+input,select,textarea{font:inherit;color:var(--text)}
+.wrap{max-width:760px;margin:0 auto;padding:18px 16px 110px}
+header.top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:6px}
+h1{font-size:28px;margin:0;letter-spacing:-.02em}
+.sub{color:var(--muted);font-size:14px;margin-top:3px;text-transform:capitalize}
+.badge{flex:none;font-size:12px;font-weight:600;padding:6px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent-dark)}
+.badge.demo{background:var(--card2);color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);padding:16px;margin-top:14px}
+.card h2{font-size:17px;margin:0 0 10px}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.daybtn{padding:9px 2px;border-radius:14px;text-align:center;background:transparent}
+.daybtn .dow{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.daybtn .num{display:block;font-size:17px;font-weight:700;margin-top:2px}
+.daybtn.sel{background:var(--accent);color:#fff}
+.daybtn.sel .dow{color:#ffe9d6}
+.daybtn.today:not(.sel){outline:2px solid var(--accent-soft)}
+.dots{display:flex;gap:3px;justify-content:center;margin-top:4px;min-height:6px}
+.dot{width:6px;height:6px;border-radius:50%}
+.progress{height:10px;border-radius:99px;background:var(--card2);overflow:hidden;margin:8px 0 4px}
+.progress>div{height:100%;background:linear-gradient(90deg,var(--accent),#ffb26b);border-radius:99px;transition:width .3s}
+.row{display:flex;align-items:center;gap:12px;padding:12px 2px;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:none}
+.avatar{flex:none;width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:16px}
+.row .main{flex:1;min-width:0}
+.row .title{font-weight:650;overflow-wrap:anywhere}
+.row .meta{font-size:13px;color:var(--muted);margin-top:1px}
+.row.done .title{text-decoration:line-through;color:var(--muted)}
+.check{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:16px;color:#fff;background:transparent}
+.check.on{background:var(--ok);border-color:var(--ok)}
+.del{flex:none;color:var(--muted);font-size:18px;padding:6px}
+.empty{color:var(--muted);text-align:center;padding:18px 8px;font-size:15px}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.btn{padding:14px;border-radius:16px;font-weight:750;font-size:16px;background:var(--accent);color:#fff;box-shadow:var(--shadow)}
+.btn.secondary{background:var(--card);color:var(--accent-dark);border:1.5px solid var(--accent-soft)}
+.btn:active{transform:scale(.98)}
+.monthhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.monthhead h2{margin:0;text-transform:capitalize}
+.navbtn{width:38px;height:38px;border-radius:12px;background:var(--card2);font-size:20px;line-height:1}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal .dow{text-align:center;font-size:11px;color:var(--muted);text-transform:uppercase;padding:4px 0}
+.cell{aspect-ratio:.86;border-radius:12px;padding:5px 2px;text-align:center;background:transparent}
+.cell .num{font-weight:650;font-size:15px}
+.cell.other{opacity:.32}
+.cell.sel{background:var(--accent);color:#fff}
+.cell.today:not(.sel){outline:2px solid var(--accent)}
+.members{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.member{background:var(--card2);border-radius:16px;padding:14px;text-align:center}
+.member .avatar{margin:0 auto 8px;width:48px;height:48px;font-size:20px}
+.member .name{font-weight:750}
+.member .stat{font-size:13px;color:var(--muted);margin-top:2px}
+nav.tabs{
+  position:fixed;left:0;right:0;bottom:0;z-index:20;
+  background:color-mix(in srgb,var(--card) 92%,transparent);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border-top:1px solid var(--line);
+  padding:8px 12px calc(8px + env(safe-area-inset-bottom));
+}
+nav.tabs .inner{max-width:760px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.tab{padding:9px 4px;border-radius:14px;font-weight:700;color:var(--muted);font-size:14px}
+.tab .ico{display:block;font-size:20px;margin-bottom:1px}
+.tab.sel{background:var(--accent-soft);color:var(--accent-dark)}
+.overlay{position:fixed;inset:0;background:rgba(40,20,5,.45);z-index:30;display:none;align-items:flex-end;justify-content:center}
+.overlay.open{display:flex}
+.sheet{background:var(--card);width:100%;max-width:760px;border-radius:24px 24px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));max-height:92dvh;overflow:auto}
+.sheet h2{margin:0 0 14px;font-size:20px}
+label{display:block;font-size:13px;font-weight:700;color:var(--muted);margin:14px 0 6px;text-transform:uppercase;letter-spacing:.03em}
+.field{width:100%;padding:13px 14px;border:1.5px solid var(--line);border-radius:14px;background:var(--bg);font-size:16px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:9px 14px;border-radius:999px;border:1.5px solid var(--line);font-weight:700;background:var(--bg)}
+.chip.sel{color:#fff;border-color:transparent}
+.sheet .btn{width:100%;margin-top:20px}
+.linkbtn{width:100%;text-align:center;color:var(--muted);font-weight:650;padding:12px}
+.toast{position:fixed;left:50%;transform:translateX(-50%) translateY(20px);bottom:96px;z-index:40;background:var(--text);color:var(--bg);padding:11px 18px;border-radius:999px;font-weight:650;font-size:14px;opacity:0;pointer-events:none;transition:.25s;max-width:92vw;text-align:center}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.hidden{display:none!important}
+.note{font-size:13px;color:var(--muted);line-height:1.5}
+@media(min-width:640px){ .members{grid-template-columns:repeat(4,1fr)} h1{font-size:32px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Rodinný kalendář</h1>
+      <div class="sub" id="todayLabel"></div>
+    </div>
+    <span class="badge demo" id="modeBadge">demo režim</span>
+  </header>
+
+  <main id="view-day">
+    <section class="card">
+      <div class="week" id="weekStrip"></div>
+    </section>
+
+    <section class="card">
+      <h2 id="dayTitle">Dnes doma</h2>
+      <div class="progress"><div id="dayProgress" style="width:0%"></div></div>
+      <div class="note" id="dayProgressText"></div>
+    </section>
+
+    <section class="card">
+      <h2>Úkoly</h2>
+      <div id="choreList"></div>
+    </section>
+
+    <section class="card">
+      <h2>Události</h2>
+      <div id="eventList"></div>
+    </section>
+
+    <div class="actions">
+      <button class="btn" id="addChoreBtn">+ Úkol</button>
+      <button class="btn secondary" id="addEventBtn">+ Událost</button>
+    </div>
+  </main>
+
+  <main id="view-cal" class="hidden">
+    <section class="card">
+      <div class="monthhead">
+        <button class="navbtn" id="prevMonth" aria-label="Předchozí měsíc">‹</button>
+        <h2 id="monthTitle"></h2>
+        <button class="navbtn" id="nextMonth" aria-label="Další měsíc">›</button>
+      </div>
+      <div class="cal" id="calGrid"></div>
+    </section>
+    <section class="card">
+      <h2 id="calDayTitle"></h2>
+      <div id="calDayList"></div>
+      <div class="actions">
+        <button class="btn" id="addChoreBtn2">+ Úkol</button>
+        <button class="btn secondary" id="addEventBtn2">+ Událost</button>
+      </div>
+    </section>
+  </main>
+
+  <main id="view-family" class="hidden">
+    <section class="card">
+      <h2>Rodina</h2>
+      <div class="members" id="memberGrid"></div>
+    </section>
+    <section class="card">
+      <h2>Nastavení</h2>
+      <p class="note" id="settingsNote"></p>
+      <button class="btn secondary" id="changeCodeBtn" style="width:100%">Změnit rodinný kód</button>
+      <button class="linkbtn" id="resetDemoBtn">Smazat data v tomto zařízení</button>
+    </section>
+  </main>
+</div>
+
+<nav class="tabs">
+  <div class="inner">
+    <button class="tab sel" data-view="day"><span class="ico">☀️</span>Den</button>
+    <button class="tab" data-view="cal"><span class="ico">🗓️</span>Kalendář</button>
+    <button class="tab" data-view="family"><span class="ico">🏠</span>Rodina</button>
+  </div>
+</nav>
+
+<div class="overlay" id="overlay">
+  <div class="sheet" role="dialog" aria-modal="true">
+    <h2 id="sheetTitle"></h2>
+    <div id="sheetBody"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="config.js"></script>
+<script>
+"use strict";
+/* ===== Rodinný kalendář =====
+   Demo režim: data v localStorage tohoto zařízení.
+   Po vyplnění config.js: data v Supabase, přístup jen přes rodinný kód (RPC). */
+
+const MEMBERS = [
+  { id:"tom",     name:"Tom",     color:"#e8734a" },
+  { id:"maminka", name:"Maminka", color:"#d94f7a" },
+  { id:"agu",     name:"Agu",     color:"#8a63d2" },
+  { id:"alex",    name:"Alex",    color:"#2f9e8f" },
+];
+const memberById = id => MEMBERS.find(m => m.id === id) || MEMBERS[0];
+const CFG = window.RK_CONFIG || {};
+const SUPABASE_ON = !!(CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY &&
+  !CFG.SUPABASE_URL.includes("TVUJ-PROJEKT") && !CFG.SUPABASE_ANON_KEY.includes("SEM_VLOZ"));
+
+const LS_STATE = "rk-state-v1", LS_CODE = "rk-family-code";
+let state = { events:[], chores:[], completions:{} }; // completions: {"choreId|YYYY-MM-DD": true}
+let selected = startOfDay(new Date());
+let calCursor = new Date(selected.getFullYear(), selected.getMonth(), 1);
+let familyCode = localStorage.getItem(LS_CODE) || "";
+
+/* ---------- datum ---------- */
+function startOfDay(d){ const x=new Date(d); x.setHours(0,0,0,0); return x; }
+function iso(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function parseIso(s){ const [y,m,d]=s.split("-").map(Number); return new Date(y,m-1,d); }
+function addDays(d,n){ const x=new Date(d); x.setDate(x.getDate()+n); return x; }
+const DOW = ["po","út","st","čt","pá","so","ne"];
+function dowIdx(d){ return (d.getDay()+6)%7; } // po=0
+const fmtDay = new Intl.DateTimeFormat("cs-CZ",{weekday:"long",day:"numeric",month:"long"});
+const fmtMonth = new Intl.DateTimeFormat("cs-CZ",{month:"long",year:"numeric"});
+function esc(s){ return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function uid(){ return (crypto.randomUUID ? crypto.randomUUID() : "id-"+Date.now()+"-"+Math.random().toString(16).slice(2)); }
+function toast(msg){ const t=document.getElementById("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show"),2600); }
+
+/* ---------- opakování úkolů ---------- */
+function choreOnDay(chore, day){
+  const start = parseIso(chore.start_date);
+  if (day < start) return false;
+  if (chore.end_date && day > parseIso(chore.end_date)) return false;
+  if (chore.repeat === "daily") return true;
+  if (chore.repeat === "weekdays") return dowIdx(day) < 5;
+  if (chore.repeat === "weekly") return dowIdx(day) === dowIdx(start);
+  return iso(day) === chore.start_date; // once
+}
+const REPEAT_LABEL = { once:"jednorázově", daily:"každý den", weekdays:"ve všední dny", weekly:"každý týden" };
+function choresFor(day){ return state.chores.filter(c=>choreOnDay(c,day)); }
+function eventsFor(day){ return state.events.filter(e=>e.date===iso(day)).sort((a,b)=>(a.time||"99").localeCompare(b.time||"99")); }
+function isDone(chore, day){ return !!state.completions[chore.id+"|"+iso(day)]; }
+function dotsFor(day){
+  const ids = new Set();
+  eventsFor(day).forEach(e=>ids.add(e.member_id));
+  choresFor(day).forEach(c=>ids.add(c.member_id));
+  return [...ids].slice(0,4).map(id=>'<span class="dot" style="background:'+memberById(id).color+'"></span>').join("");
+}
+
+/* ---------- úložiště: demo (localStorage) ---------- */
+function loadLocal(){
+  try{
+    const raw = localStorage.getItem(LS_STATE);
+    if (raw){ state = Object.assign(state, JSON.parse(raw)); return; }
+  }catch(e){}
+  // ukázková data jen pro první spuštění dema
+  const t = iso(new Date());
+  state = {
+    events:[{id:uid(),title:"Ukázková událost – smaž mě křížkem",date:t,time:"17:00",member_id:"maminka",note:""}],
+    chores:[
+      {id:uid(),title:"Vyvenčit Medu",member_id:"agu",repeat:"daily",start_date:t,end_date:null},
+      {id:uid(),title:"Uklidit pokoj",member_id:"alex",repeat:"weekly",start_date:t,end_date:null},
+      {id:uid(),title:"Vynést koš",member_id:"tom",repeat:"weekdays",start_date:t,end_date:null},
+    ],
+    completions:{}
+  };
+  saveLocal();
+}
+function saveLocal(){ try{ localStorage.setItem(LS_STATE, JSON.stringify(state)); }catch(e){} }
+
+/* ---------- úložiště: Supabase přes RPC + rodinný kód ---------- */
+async function rpc(fn, args){
+  const res = await fetch(CFG.SUPABASE_URL.replace(/\/$/,"")+"/rest/v1/rpc/"+fn, {
+    method:"POST",
+    headers:{ "apikey":CFG.SUPABASE_ANON_KEY, "Authorization":"Bearer "+CFG.SUPABASE_ANON_KEY,
+              "Content-Type":"application/json" },
+    body: JSON.stringify(Object.assign({ p_code: familyCode }, args||{}))
+  });
+  if (!res.ok){
+    const txt = await res.text().catch(()=> "");
+    throw new Error(res.status===401||res.status===403||/invalid family code/i.test(txt)
+      ? "Špatný rodinný kód." : "Chyba spojení ("+res.status+").");
+  }
+  const txt = await res.text();
+  return txt ? JSON.parse(txt) : null;
+}
+async function loadRemote(){
+  const data = await rpc("rk_get_state");
+  state = {
+    events: data.events || [],
+    chores: data.chores || [],
+    completions: Object.fromEntries((data.completions||[]).map(c=>[c.chore_id+"|"+c.done_date, true]))
+  };
+}
+async function refresh(silent){
+  if (!SUPABASE_ON) return;
+  try{ await loadRemote(); render(); }
+  catch(e){ if(!silent) toast(e.message); }
+}
+
+/* ---------- akce (demo i Supabase) ---------- */
+async function addChore(c){
+  if (SUPABASE_ON){ await rpc("rk_add_chore",{p_title:c.title,p_member_id:c.member_id,p_repeat:c.repeat,p_start_date:c.start_date}); await refresh(true); }
+  else { state.chores.push(Object.assign({id:uid(),end_date:null},c)); saveLocal(); render(); }
+}
+async function addEvent(e){
+  if (SUPABASE_ON){ await rpc("rk_add_event",{p_title:e.title,p_date:e.date,p_time:e.time||null,p_member_id:e.member_id,p_note:e.note||""}); await refresh(true); }
+  else { state.events.push(Object.assign({id:uid()},e)); saveLocal(); render(); }
+}
+async function deleteChore(id){
+  if (SUPABASE_ON){ await rpc("rk_delete_chore",{p_id:id}); await refresh(true); }
+  else { state.chores = state.chores.filter(c=>c.id!==id); saveLocal(); render(); }
+}
+async function deleteEvent(id){
+  if (SUPABASE_ON){ await rpc("rk_delete_event",{p_id:id}); await refresh(true); }
+  else { state.events = state.events.filter(e=>e.id!==id); saveLocal(); render(); }
+}
+async function toggleChore(chore, day){
+  const key = chore.id+"|"+iso(day), done = !state.completions[key];
+  if (done) state.completions[key]=true; else delete state.completions[key];
+  render(); // okamžitá odezva
+  try{
+    if (SUPABASE_ON) await rpc("rk_toggle_completion",{p_chore_id:chore.id,p_done_date:iso(day),p_done:done});
+    else saveLocal();
+  }catch(e){ toast(e.message); refresh(true); }
+}
+
+/* ---------- vykreslení ---------- */
+const $ = id => document.getElementById(id);
+function avatar(m){ return '<span class="avatar" style="background:'+m.color+'">'+esc(m.name[0])+'</span>'; }
+
+function choreRow(c, day){
+  const m = memberById(c.member_id), done = isDone(c, day);
+  return '<div class="row'+(done?" done":"")+'">'+avatar(m)+
+    '<div class="main"><div class="title">'+esc(c.title)+'</div>'+
+    '<div class="meta">'+esc(m.name)+' · '+REPEAT_LABEL[c.repeat]+'</div></div>'+
+    '<button class="check'+(done?" on":"")+'" data-toggle="'+c.id+'" aria-label="Splněno">'+(done?"✓":"")+'</button>'+
+    '<button class="del" data-del-chore="'+c.id+'" aria-label="Smazat úkol">×</button></div>';
+}
+function eventRow(e){
+  const m = memberById(e.member_id);
+  return '<div class="row">'+avatar(m)+
+    '<div class="main"><div class="title">'+esc(e.title)+'</div>'+
+    '<div class="meta">'+esc(m.name)+(e.time?" · "+esc(e.time.slice(0,5)):"")+(e.note?" · "+esc(e.note):"")+'</div></div>'+
+    '<button class="del" data-del-event="'+e.id+'" aria-label="Smazat událost">×</button></div>';
+}
+function dayListHtml(day){
+  const ch = choresFor(day), ev = eventsFor(day);
+  if (!ch.length && !ev.length) return '<div class="empty">Nic naplánovaného. Klidný den. 🍊</div>';
+  return ch.map(c=>choreRow(c,day)).join("") + ev.map(eventRow).join("");
+}
+
+function render(){
+  const today = startOfDay(new Date());
+  $("todayLabel").textContent = fmtDay.format(today);
+  const badge = $("modeBadge");
+  badge.textContent = SUPABASE_ON ? "sdíleno s rodinou" : "demo režim";
+  badge.classList.toggle("demo", !SUPABASE_ON);
+
+  // týdenní proužek (pondělí–neděle týdne vybraného dne)
+  const monday = addDays(selected, -dowIdx(selected));
+  $("weekStrip").innerHTML = Array.from({length:7},(_,i)=>{
+    const d = addDays(monday,i);
+    return '<button class="daybtn'+(iso(d)===iso(selected)?" sel":"")+(iso(d)===iso(today)?" today":"")+'" data-day="'+iso(d)+'">'+
+      '<span class="dow">'+DOW[i]+'</span><span class="num">'+d.getDate()+'</span>'+
+      '<span class="dots">'+dotsFor(d)+'</span></button>';
+  }).join("");
+
+  // denní plán
+  $("dayTitle").textContent = iso(selected)===iso(today) ? "Dnes doma" : fmtDay.format(selected);
+  const ch = choresFor(selected), doneCount = ch.filter(c=>isDone(c,selected)).length;
+  $("dayProgress").style.width = (ch.length ? Math.round(doneCount/ch.length*100) : 0)+"%";
+  $("dayProgressText").textContent = ch.length
+    ? "Splněno "+doneCount+" z "+ch.length+" úkolů"
+    : "Žádné úkoly na tento den.";
+  $("choreList").innerHTML = ch.length ? ch.map(c=>choreRow(c,selected)).join("")
+    : '<div class="empty">Žádné úkoly. Přidej první tlačítkem níže.</div>';
+  const ev = eventsFor(selected);
+  $("eventList").innerHTML = ev.length ? ev.map(eventRow).join("")
+    : '<div class="empty">Žádné události.</div>';
+
+  // měsíční kalendář
+  $("monthTitle").textContent = fmtMonth.format(calCursor);
+  const first = new Date(calCursor.getFullYear(), calCursor.getMonth(), 1);
+  const gridStart = addDays(first, -dowIdx(first));
+  let cells = DOW.map(d=>'<div class="dow">'+d+'</div>').join("");
+  for (let i=0;i<42;i++){
+    const d = addDays(gridStart,i);
+    cells += '<button class="cell'+(d.getMonth()!==calCursor.getMonth()?" other":"")+
+      (iso(d)===iso(selected)?" sel":"")+(iso(d)===iso(today)?" today":"")+'" data-day="'+iso(d)+'">'+
+      '<span class="num">'+d.getDate()+'</span><span class="dots">'+dotsFor(d)+'</span></button>';
+  }
+  $("calGrid").innerHTML = cells;
+  $("calDayTitle").textContent = fmtDay.format(selected);
+  $("calDayList").innerHTML = dayListHtml(selected);
+
+  // rodina + statistiky za tento týden
+  const weekStart = addDays(today, -dowIdx(today));
+  $("memberGrid").innerHTML = MEMBERS.map(m=>{
+    let total=0, done=0;
+    for (let i=0;i<7;i++){
+      const d = addDays(weekStart,i);
+      choresFor(d).filter(c=>c.member_id===m.id).forEach(c=>{ total++; if(isDone(c,d)) done++; });
+    }
+    return '<div class="member">'+avatar(m)+'<div class="name">'+esc(m.name)+'</div>'+
+      '<div class="stat">tento týden '+done+'/'+total+' úkolů</div></div>';
+  }).join("");
+  $("settingsNote").textContent = SUPABASE_ON
+    ? "Data se sdílejí přes Supabase a vidí je jen rodina s vaším kódem. Změny ostatních se načtou automaticky."
+    : "Demo režim: data jsou jen v tomto zařízení. Po vyplnění config.js (viz README) se budou sdílet mezi celou rodinou.";
+  $("changeCodeBtn").style.display = SUPABASE_ON ? "" : "none";
+}
+
+/* ---------- formuláře ---------- */
+function openSheet(title, html){
+  $("sheetTitle").textContent = title;
+  $("sheetBody").innerHTML = html;
+  $("overlay").classList.add("open");
+}
+function closeSheet(){ $("overlay").classList.remove("open"); }
+$("overlay").addEventListener("click", e=>{ if(e.target.id==="overlay") closeSheet(); });
+
+function memberChips(selectedId){
+  return '<div class="chips" id="memberChips">'+MEMBERS.map(m=>
+    '<button type="button" class="chip'+(m.id===selectedId?" sel":"")+'" data-member="'+m.id+'"'+
+    (m.id===selectedId?' style="background:'+m.color+'"':"")+'>'+esc(m.name)+'</button>').join("")+'</div>';
+}
+function wireChips(){
+  let current = document.querySelector("#memberChips .chip.sel")?.dataset.member || "tom";
+  document.querySelectorAll("#memberChips .chip").forEach(chip=>{
+    chip.addEventListener("click", ()=>{
+      current = chip.dataset.member;
+      document.querySelectorAll("#memberChips .chip").forEach(c=>{
+        const on = c.dataset.member===current;
+        c.classList.toggle("sel", on);
+        c.style.background = on ? memberById(current).color : "";
+      });
+    });
+  });
+  return ()=>current;
+}
+
+function openChoreForm(){
+  openSheet("Nový úkol",
+    '<label for="fTitle">Co je potřeba udělat</label>'+
+    '<input class="field" id="fTitle" placeholder="např. Vyvenčit Medu" autocomplete="off">'+
+    '<label>Kdo to udělá</label>'+memberChips("agu")+
+    '<div class="grid2"><div><label for="fDate">Od kdy</label>'+
+    '<input class="field" type="date" id="fDate" value="'+iso(selected)+'"></div>'+
+    '<div><label for="fRepeat">Opakování</label><select class="field" id="fRepeat">'+
+    '<option value="once">Jednorázově</option><option value="daily">Každý den</option>'+
+    '<option value="weekdays">Ve všední dny</option><option value="weekly">Každý týden</option>'+
+    '</select></div></div>'+
+    '<button class="btn" id="fSave">Přidat úkol</button>'+
+    '<button class="linkbtn" id="fCancel">Zrušit</button>');
+  const getMember = wireChips();
+  $("fCancel").onclick = closeSheet;
+  $("fSave").onclick = async ()=>{
+    const title = $("fTitle").value.trim();
+    if (!title){ toast("Napiš, co je potřeba udělat."); return; }
+    try{
+      await addChore({title, member_id:getMember(), repeat:$("fRepeat").value, start_date:$("fDate").value||iso(selected)});
+      closeSheet(); toast("Úkol přidán.");
+    }catch(e){ toast(e.message); }
+  };
+  setTimeout(()=>$("fTitle").focus(), 50);
+}
+
+function openEventForm(){
+  openSheet("Nová událost",
+    '<label for="fTitle">Co se děje</label>'+
+    '<input class="field" id="fTitle" placeholder="např. Sbor, zubař, výlet" autocomplete="off">'+
+    '<label>Koho se to týká</label>'+memberChips("maminka")+
+    '<div class="grid2"><div><label for="fDate">Datum</label>'+
+    '<input class="field" type="date" id="fDate" value="'+iso(selected)+'"></div>'+
+    '<div><label for="fTime">Čas (nepovinné)</label>'+
+    '<input class="field" type="time" id="fTime"></div></div>'+
+    '<label for="fNote">Poznámka (nepovinné)</label>'+
+    '<input class="field" id="fNote" placeholder="např. vzít s sebou…" autocomplete="off">'+
+    '<button class="btn" id="fSave">Přidat událost</button>'+
+    '<button class="linkbtn" id="fCancel">Zrušit</button>');
+  const getMember = wireChips();
+  $("fCancel").onclick = closeSheet;
+  $("fSave").onclick = async ()=>{
+    const title = $("fTitle").value.trim();
+    if (!title){ toast("Napiš, co se děje."); return; }
+    try{
+      await addEvent({title, member_id:getMember(), date:$("fDate").value||iso(selected),
+                      time:$("fTime").value||null, note:$("fNote").value.trim()});
+      closeSheet(); toast("Událost přidána.");
+    }catch(e){ toast(e.message); }
+  };
+  setTimeout(()=>$("fTitle").focus(), 50);
+}
+
+function openCodeForm(onDone){
+  openSheet("Rodinný kód",
+    '<p class="note">Zadej rodinný kód, který jste si nastavili. Bez něj se kalendář neotevře. Kód se uloží jen v tomto zařízení.</p>'+
+    '<label for="fCode">Rodinný kód</label>'+
+    '<input class="field" id="fCode" type="password" autocomplete="off" placeholder="••••••••">'+
+    '<button class="btn" id="fSave">Otevřít kalendář</button>');
+  $("fSave").onclick = async ()=>{
+    const code = $("fCode").value.trim();
+    if (!code){ toast("Zadej rodinný kód."); return; }
+    familyCode = code;
+    try{
+      await loadRemote();
+      localStorage.setItem(LS_CODE, code);
+      closeSheet(); render(); toast("Vítej doma. 🏠");
+      if (onDone) onDone();
+    }catch(e){ familyCode=""; toast(e.message); }
+  };
+  setTimeout(()=>$("fCode").focus(), 50);
+}
+
+/* ---------- ovládání ---------- */
+document.querySelectorAll(".tab").forEach(tab=>{
+  tab.addEventListener("click", ()=>{
+    document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("sel", t===tab));
+    ["day","cal","family"].forEach(v=>$("view-"+v).classList.toggle("hidden", v!==tab.dataset.view));
+    window.scrollTo({top:0});
+  });
+});
+document.addEventListener("click", async e=>{
+  const dayBtn = e.target.closest("[data-day]");
+  if (dayBtn){ selected = parseIso(dayBtn.dataset.day);
+    calCursor = new Date(selected.getFullYear(), selected.getMonth(), 1); render(); return; }
+  const tog = e.target.closest("[data-toggle]");
+  if (tog){ const c = state.chores.find(x=>x.id===tog.dataset.toggle); if(c) toggleChore(c, selected); return; }
+  const dc = e.target.closest("[data-del-chore]");
+  if (dc){ if(confirm("Smazat tento úkol i s opakováním?")){ try{ await deleteChore(dc.dataset.delChore); toast("Úkol smazán."); }catch(err){ toast(err.message); } } return; }
+  const de = e.target.closest("[data-del-event]");
+  if (de){ if(confirm("Smazat tuto událost?")){ try{ await deleteEvent(de.dataset.delEvent); toast("Událost smazána."); }catch(err){ toast(err.message); } } }
+});
+$("prevMonth").onclick = ()=>{ calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth()-1, 1); render(); };
+$("nextMonth").onclick = ()=>{ calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth()+1, 1); render(); };
+$("addChoreBtn").onclick = openChoreForm;
+$("addChoreBtn2").onclick = openChoreForm;
+$("addEventBtn").onclick = openEventForm;
+$("addEventBtn2").onclick = openEventForm;
+$("changeCodeBtn").onclick = ()=>openCodeForm();
+$("resetDemoBtn").onclick = ()=>{
+  if (!confirm("Smazat data a rodinný kód z tohoto zařízení?")) return;
+  localStorage.removeItem(LS_STATE); localStorage.removeItem(LS_CODE); location.reload();
+};
+
+/* ---------- start ---------- */
+(async function init(){
+  if (SUPABASE_ON){
+    render();
+    if (familyCode){
+      try{ await loadRemote(); render(); }
+      catch(e){ openCodeForm(); }
+    } else openCodeForm();
+    // změny ostatních: tiché obnovení každých 15 s a při návratu do appky
+    setInterval(()=>{ if(!document.hidden && familyCode) refresh(true); }, 15000);
+    document.addEventListener("visibilitychange", ()=>{ if(!document.hidden && familyCode) refresh(true); });
+  } else {
+    loadLocal(); render();
+  }
+})();
+</script>
+</body>
+</html>
